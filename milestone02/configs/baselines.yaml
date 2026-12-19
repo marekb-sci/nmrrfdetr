@@ -1,0 +1,14 @@
+device: cuda
+precision: fp16
+resolution: 256
+queries: 100
+epochs: 30
+samples_per_epoch: 512
+validation_samples: 16
+scenes_per_level: 32
+batch_size: 2
+workers: 2
+cpu_threads: 2
+learning_rate: 0.0002
+scene_seed: 20701
+model_seed: 20702

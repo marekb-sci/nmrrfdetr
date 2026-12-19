@@ -1,0 +1,28 @@
+device: cuda
+precision: fp16
+resolution: 256
+queries: 100
+paired_late_view: late
+epochs: 1200
+training_hours: 3.75
+samples_per_epoch: 2048
+validation_samples: 128
+scenes_per_level: 64
+batch_size: 128
+gpu_memory_target_gib: 10.5
+gpu_probe_peak_count: 48
+workers: 4
+cpu_threads: 2
+learning_rate: 0.00005
+keypoint_loss_weight: 2.0
+train_local_fraction: 0.5
+train_local_separations: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+train_index_offset: 5000000
+select_dense_with_wide_control: true
+scene_seed: 20701
+model_seed: 20702
+
+logging:
+  every_epochs: 5
+  scenes_per_level: 8
+  wandb_project: nmr-peak-trajectories-rfdetr

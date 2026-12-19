@@ -1,0 +1,21 @@
+device: cuda
+precision: fp16
+resolution: 256
+queries: 100
+epochs: 1200
+training_hours: 11.5
+samples_per_epoch: 4096
+validation_samples: 128
+scenes_per_level: 64
+batch_size: 128
+gpu_memory_target_gib: 10.5
+workers: 4
+cpu_threads: 2
+learning_rate: 0.00008
+keypoint_loss_weight: 2.0
+train_local_fraction: 1.0
+train_local_separations: [2.0, 3.0]
+train_index_offset: 50000
+select_wide_pair_recovery: true
+scene_seed: 20701
+model_seed: 20702

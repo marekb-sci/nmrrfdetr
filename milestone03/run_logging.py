@@ -1,0 +1,110 @@
+"""Short, shared W&B keys for the three Milestone 03 runs."""
+
+from socket import gaierror
+
+from milestone03.metrics import FP_BUDGET, METRIC_ID, SCORE, TOLERANCES
+
+PROJECT = "nmr-peak-trajectories-m03"
+GROUP = "m03-hotspots-512-v1"
+RUN_NAMES = {
+    (1, 256): "M03A-baseline-1slot-q256",
+    (4, 256): "M03B-parallel-4slots-q256",
+    (1, 384): "M03C-more-queries-1slot-q384",
+}
+
+
+def epoch_curves(report, validation_loss, training=None):
+    """Only these curves go to W&B. Epoch zero has validation measurements only."""
+    motion = report["motion"]
+    curves = {
+        "val/loss": validation_loss,
+        "val/hotspot_recall_strict": report["strict"]["inside_recall"],
+        "val/hotspot_recall_loose": report["loose"]["inside_recall"],
+        "val/loose_fp_per_spectrum": report["loose"]["fp_per_spectrum"],
+        "val/uniform_recall_strict": report["uniform_strict_recall"],
+        "motion/moving_start_recall": motion["moving_start_recall"],
+        "motion/endpoint_rmse_px": motion["endpoint_rmse_px"],
+        "motion/bend_rmse_px": motion["bend_rmse_px"],
+        "motion/stationary_travel_p90_px": motion["stationary_travel_p90_px"],
+        "motion/large_motion_recall_strict": report["strict"]["motion_required_recall"],
+        "capacity/proposal_coverage_loose": report["proposal_coverage"],
+        "capacity/all_query_recall_loose": report["all_query_recall_loose"],
+    }
+    if training is not None:
+        curves["train/loss"] = training["loss"]
+        curves["train/skipped_updates"] = training["skipped_updates"]
+        curves["train/spectra_per_second"] = training["samples_per_second"]
+        if "gpu_peak_reserved_mib" in training:
+            curves["train/peak_reserved_gib"] = training["gpu_peak_reserved_mib"] / 1024
+    return {key: value for key, value in curves.items() if value is not None}
+
+
+def final_summary(report):
+    """One row per run in the comparison table, separate from the epoch curves."""
+    summary = {}
+    for split in ("test", "shifted"):
+        section = f"{split}_calibrated"
+        for gate in TOLERANCES:
+            row = report[split][gate]
+            summary[f"{section}/hotspot_recall_{gate}"] = row["inside_recall"]
+            summary[f"{section}/{gate}_fp_per_spectrum"] = row["fp_per_spectrum"]
+    return summary
+
+
+def run_settings(config, *, preview=False):
+    # Derive the label from the model. A temporary output path is never a run name.
+    name = RUN_NAMES[config["slots_per_token"], config["queries"]]
+    return {
+        "project": PROJECT,
+        "group": GROUP if not preview else "m03-preview",
+        "name": name if not preview else f"Preview-{name}",
+        "job_type": "preview" if preview else "training",
+        "tags": ["milestone03", "hotspots", name.split("-")[0]],
+        "config": {
+            **config,
+            "milestone": "03",
+            "metric_id": METRIC_ID,
+            "validation_score": SCORE,
+            "calibration_fp_budget": FP_BUDGET,
+            "calibration_layout": "hotspots_200",
+            "tolerance_native_xy": TOLERANCES,
+        },
+    }
+
+
+def start_run(output, config, *, mode, preview=False):
+    """Keep the same run name and metrics if the W&B server is unreachable."""
+    import wandb
+
+    def initialize(mode):
+        metadata = config | {"wandb_mode": mode}
+        return wandb.init(
+            **run_settings(metadata, preview=preview),
+            dir=str(output.resolve()),
+            mode=mode,
+            settings=wandb.Settings(
+                init_timeout=20,
+                login_timeout=10,
+                finish_timeout=30,
+                disable_git=True,
+                disable_code=True,
+                console="off",
+            ),
+        )
+
+    if preview:
+        mode = "offline"
+    try:
+        run = initialize(mode)
+    except (wandb.errors.CommError, TimeoutError, ConnectionError, gaierror) as error:
+        if mode != "online":
+            raise
+        print(
+            f"W&B online initialization failed. Retrying offline. {error}", flush=True
+        )
+        run = initialize("offline")
+
+    run.define_metric("epoch", hidden=True)
+    for section in ("train", "val", "motion", "capacity"):
+        run.define_metric(f"{section}/*", step_metric="epoch", summary="none")
+    return run

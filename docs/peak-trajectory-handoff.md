@@ -1,5 +1,9 @@
 # 2D NMR spectra to peak trajectories
 
+For the current 512 px hotspot batch, start with the [Milestone 03 launch instructions](milestones/03_motion-and-training.md#run-the-batch) and [W&B guide](milestones/03_wandb.md).
+
+For the next training from the completed `wide_long` checkpoint, start with the [Milestone 02 continuation handoff](milestones/02_wide-long-handoff.md). It covers the checkpoint, results, monitoring, W&B, and launch template.
+
 ## Research question and conventions
 
 Given one processed 2D spectrum, recover an unordered collection of peaks. Each peak has an ordered list of (x,y) coordinates at known times. The number of peaks varies. A stationary peak has a valid position at every time. The primary goal is to push the crowding limit. Increase overlap until a well-trained RF-DETR baseline fails, compare alternatives around that transition on fresh cases, and keep the baseline if it covers the physically relevant range.
@@ -42,6 +46,8 @@ For C and D, compare learned initial query content, projected selected-token con
 Distinguish ordinary selection, oracle patch selection, and one oracle reference anchor per true peak including colliding peaks. Withhold offsets in the oracle tests. For training, evaluate auxiliary jittered GT anchors with known assignments, a separate reconstruction loss and attention masking to keep GT-derived data out of ordinary inference queries.
 
 ## Implementation order after the first example
+
+[Milestone 02](milestones/02_crowding-benchmark.md) documents the benchmark, evaluation, and A/B training batch.
 
 1. Implement trajectory evaluation and crowding sweeps. Train A and B on single-channel data. Locate the transition and check paired multichannel input.
 2. Implement C and compare one versus four linear proposal slots per token, increased global Q and denser patching. Add proposal and oracle diagnostics.

@@ -14,4 +14,6 @@ I have 12 GB GPU available on this computer - don't use it by yourself, but prep
 
 While it is ok to share some code, separating code for milestones may be beneficial - this is a research project, in this way we don't need to care too much about compatibility with previous milestones.
 
-For training script I prefer something like `python milestone1_train.py milestone1/configs/series1_variantA.yaml` Hydra configs are also ok. It is ok to give more informative names for milestones and variants, but not necessary. The main points are: 1) simple running with `python train_script.py` or `uv run train_script.py` 2) separation of training scripts for milestones, even for series if useful 3) training configs
+For training script I prefer something like `python milestone1_train.py milestone1/configs/series1_variantA.yaml` Hydra configs are also ok. It is ok to give more informative names for milestones and variants, but not necessary. The main points are: 1. simple running with `python train_script.py` or `uv run train_script.py` 2. separation of training scripts for milestones, even for series if useful 3. training configs
+
+In conversation, if you refer to a file, always explicitly say the directory too

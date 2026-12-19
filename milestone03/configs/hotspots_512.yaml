@@ -1,0 +1,35 @@
+# All three runs restart from this exact A-single model with fresh optimizers.
+init_checkpoint: outputs/02_crowding/realistic_density_512/training.oPEp19/A_single/best.pt
+init_sha256: 61c72902dd8af491998d2b22fa9482e788a662631aa01465732828068cf8fb2e
+variants:
+  M03A: {slots_per_token: 1, queries: 256}
+  M03B:
+    slots_per_token: 4
+    queries: 256
+    initial_offsets_px: [[0, 0], [-4, -3], [4, -3], [0, 6]]
+    extra_slot_logit_bias: -5.0
+  M03C: {slots_per_token: 1, queries: 384}
+
+resolution: 512
+epochs: 100
+samples_per_epoch: 512
+batch_size: 16
+gpu_memory_target_gib: 10.5
+workers: 4
+cpu_threads: 2
+learning_rate: 0.00005
+keypoint_loss_weight: 2.0
+model_seed: 20702
+
+train_data_id: m03-hotspots-512-training-v1
+scene_seed: 86129
+first_train_index: 102400
+train_peak_counts: [100, 150, 200, 200]
+
+# Frozen Milestone 02 evaluation, including the uniform control.
+eval_data_id: density-512-eval-v1
+validation_scenes_per_layout: 8
+scenes_per_level: 32
+eval_data_manifest: milestone02/benchmarks/density-512-eval-v1.json
+eval_data_sha256: b52d5f7257b42ccdb3807c77178d5f10836039a8b8cb798b5cdb2803012f51ba
+eval_data_directory: outputs/02_crowding/realistic_density_512/benchmarks/density-512-eval-v1

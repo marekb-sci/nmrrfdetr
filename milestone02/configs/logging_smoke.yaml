@@ -1,0 +1,23 @@
+device: cuda
+precision: fp16
+resolution: 128
+queries: 48
+epochs: 3
+samples_per_epoch: 4
+validation_samples: 4
+scenes_per_level: 1
+batch_size: 2
+workers: 0
+cpu_threads: 1
+learning_rate: 0.00008
+train_local_fraction: 1.0
+train_local_separations: [2.0, 3.0]
+select_wide_pair_recovery: true
+scene_seed: 20701
+model_seed: 20702
+
+logging:
+  every_epochs: 3
+  scenes_per_level: 1
+  wandb_required: true
+  wandb_project: nmr-peak-trajectories-smoke
