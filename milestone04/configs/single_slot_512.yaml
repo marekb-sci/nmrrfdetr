@@ -1,0 +1,11 @@
+# Keep the exact common settings used by M04I, including the M04C parent.
+base_config: continuation_512.yaml
+base_sha256: 4fa2ba63d9481c2dbefdde7638906fc55c4dc423c6aba8a711e5add084d3de29
+variants:
+  M04K:
+    patch_size_px: 4
+    stride_px: 4
+    transfer_ridge: 0.0001
+    close_sites: 4
+    slots_per_token: 1
+    initial_offsets_px: [[0, 0]]

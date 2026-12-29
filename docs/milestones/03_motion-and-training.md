@@ -1,5 +1,9 @@
 # Milestone 03 — motion and the next detector batch
 
+**Completed batch.** See the [results and scoring comparisons](03_results.md) for all three runs.
+
+**Follow-ups.** Run [M03D for randomized content assignment](03_query-assignment.md) separately. The [M03E and M03F batch](03_shared-localization.md) tests shared localization with four learned scores. The [results and allocation controls](03_shared-results.md) compare them with B. The A–C batch below stays unchanged.
+
 **Agreed plan, 18 December 2026.** Keep the current loss and train on scenes with hotspots. Measure whether the model follows each path after finding the peak. Keep fully uniform spectra in validation and testing. This is a continuation experiment with a model that has already seen uniform spectra.
 
 ## Run the batch
@@ -12,7 +16,7 @@ bash milestone03/train_batch.sh
 
 The [launcher](../../milestone03/train_batch.sh) runs A, B and C in order, then makes the comparison plot. Each invocation gets a fresh directory under `outputs/03_hotspots/`. It prints the directory before starting. The [shared YAML](../../milestone03/configs/hotspots_512.yaml) pins the input checkpoint and evaluation manifest by SHA-256. Keep the existing Milestone 02 checkpoint in place. The first run verifies the frozen benchmark and can regenerate missing scene files from the manifest.
 
-W&B defaults to online for training. Use `WANDB_MODE=offline bash milestone03/train_batch.sh` to save local W&B runs, or `WANDB_MODE=disabled` for JSON and plots alone. To check the entire sequence on CPU, run
+W&B defaults to online for training. If online initialization times out or the connection fails, that variant starts an offline W&B run with the same project, group and name. Each later variant tries online again. For a known outage, use `WANDB_MODE=offline bash milestone03/train_batch.sh` to skip the connection attempts. See [how to sync the saved runs](03_wandb.md#recover-after-a-connection-failure). Use `WANDB_MODE=disabled` for JSON and plots alone. To check the entire sequence on CPU, run
 
 ```bash
 bash milestone03/train_batch.sh --smoke
@@ -39,7 +43,7 @@ Each variant has a directory such as `outputs/03_hotspots/batch.*/M03B/`. The [t
 
 | File in the variant directory | Contents |
 |---|---|
-| `run.json`, `logging.json` | Resolved config, run identity, software versions and data IDs |
+| `run.json`, `logging.json` | Resolved config, requested and actual W&B mode, run identity, software versions and data IDs |
 | `history.json` | Epoch zero and each training epoch, including validation, elapsed time, memory, skipped updates and the W&B curves |
 | `best.pt` | Highest strict validation recall inside hotspots, breaking ties by loose recall and then lower validation loss. Epoch zero is eligible. |
 | `last.pt` | Latest completed epoch. This is the model used for the final equal-exposure comparison. |
@@ -117,4 +121,4 @@ CUDA_VISIBLE_DEVICES="" uv run --project environments/gpu --locked --no-sync \
     outputs/02_crowding/realistic_density_512/training.oPEp19/A_single/best.pt
 ```
 
-The [demo](../../demonstrations/03_motion_by_layout.py) produces the [motion plot](../../outputs/03_motion_by_layout/travel.png) and [measurements for both splits](../../outputs/03_motion_by_layout/motion.json). The training launcher has passed a CPU smoke run of all three variants, including offline W&B logging and checkpoint reloads. Full GPU training and the real memory probe remain to be run.
+The [demo](../../demonstrations/03_motion_by_layout.py) produces the [motion plot](../../outputs/03_motion_by_layout/travel.png) and [measurements for both splits](../../outputs/03_motion_by_layout/motion.json). The launcher passed a CPU smoke run of all three variants, including offline W&B logging and checkpoint reloads. On 19 December 2026 the [GPU probe](../../outputs/03_hotspots/batch.vx5hPO/batch_probe.json) selected two spectra per forward pass with eight accumulation steps for all variants. The [M03A history](../../outputs/03_hotspots/batch.vx5hPO/M03A/history.json) recorded 160 successful updates and zero skips in the first five epochs, with W&B online.

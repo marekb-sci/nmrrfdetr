@@ -10,6 +10,10 @@ Provide demostrations and visualization for milestones and important features
 
 Document code in docs/. Documentation is informal, aims to make the project understanable for humans and AI agents
 
+Use the [query notation guide](docs/query-notation.md) when discussing detector variants. It defines localization candidates, localization queries and content queries, and explains how encoder tokens (N), slots per token (K) and decoder queries (Q) relate.
+
+When explaining model architectures or comparing variants, prefer compact text diagrams with arrows showing information flow. Focus on a few key tensors, such as patch hidden states, candidate scores and localization references. Label each with its symbol and shape, define the dimensions once, and use the same layout across variants so changes in branching, sharing and tensor sizes are easy to spot at a glance.
+
 I have 12 GB GPU available on this computer - don't use it by yourself, but prepare a bash scripts with a batch of trainings to run (sequentially). Keep this script extremly simpe and explicit, just a single loop or a sequence of training commands
 
 While it is ok to share some code, separating code for milestones may be beneficial - this is a research project, in this way we don't need to care too much about compatibility with previous milestones.

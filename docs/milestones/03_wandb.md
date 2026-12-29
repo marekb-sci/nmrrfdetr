@@ -6,20 +6,47 @@ Launch from the repository root with `bash milestone03/train_batch.sh`. See [the
 
 Start with **`val/hotspot_recall_strict`** and **`motion/endpoint_rmse_px`**. Check **`motion/moving_start_recall`** too. A model that misses the harder starts can have a lower endpoint error on its remaining matches.
 
+The follow-ups keep the same project, group and epoch axis. Use the run ID tag to select a comparison.
+
+| Follow-up | Compare with | Question |
+|---|---|---|
+| [`M03D-random-content-1slot-q256`](03_query-assignment.md) | M03A | Can the model adapt to randomized content assignment? |
+| [`M03E-shared-location-4scores-q256`](03_shared-localization.md) | M03B | Can candidates from one token share their box and keypoint positions? |
+| [`M03F-shared-projection-4scores-q256`](03_shared-localization.md) | M03E | Can all four score heads also share the same projection? |
+
+Use `bash milestone03/train_random_content.sh` for D or `bash milestone03/train_shared_batch.sh` for E followed by F. Each launcher creates a fresh batch. The [comparison plot](03_shared-localization.md#compare-training-progress) includes slot diagnostics from local reports to keep W&B compact.
+
+## Recover after a connection failure
+
+The trainer tries online logging first. If W&B reports a connection failure or initialization timeout, it retries once in offline mode before epoch zero. The SDK initialization timeout is 20 seconds. Login and shutdown have separate time limits. An offline training run keeps the same project, group, name and metrics for later sync. Each variant makes its own connection attempt.
+
+To skip network attempts during an outage, use `WANDB_MODE=offline bash milestone03/train_batch.sh`. With the environment and W&B package already cached, you can also set `UV_OFFLINE=1` to keep uv offline.
+
+For each completed run, open `outputs/03_hotspots/batch.*/M03*/logging.json`. Check `config.wandb_requested_mode`, `config.wandb_mode` and `run_directory`. When the network is back, use the actual batch directory printed by the launcher in place of `batch.XXXXXX` below. Run this from the repository root for a batch with offline runs.
+
+```bash
+uv run --project environments/gpu --locked --no-sync --with wandb==0.28.2 \
+    wandb sync outputs/03_hotspots/batch.XXXXXX/M03*/wandb/offline-run-*
+```
+
+The pattern selects only the offline runs in that batch. A failed online attempt may leave an empty `run-*` directory. If the original launcher failed during W&B startup before validation or training, start a fresh batch. The memory probe uses disposable models.
+
 ## Epoch curves
 
-Epoch zero evaluates the starting weights. Each training epoch adds at most 16 scalar curves across four sections. Validation uses the frozen 200-peak scenes and score ≥ 0.5. Recall is a fraction from zero to one. The two capacity curves use all selected queries.
+Epoch zero evaluates the starting weights. Each training epoch adds at most 16 scalar curves for A–C and 18 for D–F. Validation uses the frozen 200-peak scenes and score ≥ 0.5. Recall is a fraction from zero to one. Capacity curves use all selected queries.
 
 | Section | Keys after the slash | Meaning |
 |---|---|---|
 | `val/` | `hotspot_recall_strict`, `hotspot_recall_loose` | Fraction of targets inside hotspots recovered at all six times. |
 | `val/` | `loose_fp_per_spectrum` | Unmatched predictions per entire hotspot spectrum with the loose gate. |
+| `val/` | `strict_fp_per_spectrum` | D–F only. Same count at the strict gate. |
 | `val/` | `uniform_recall_strict`, `loss` | Whole-path recall across uniform scenes, and average validation loss over both layouts. |
 | `motion/` | `moving_start_recall` | Fraction of moving targets inside hotspots matched at the first time with the strict gate. |
 | `motion/` | `endpoint_rmse_px`, `bend_rmse_px` | Vector errors in displacement and midpoint bend on those moving start matches, including failed endpoints. |
 | `motion/` | `stationary_travel_p90_px` | 90th percentile of predicted end-to-end distance on matched stationary starts inside hotspots. |
 | `motion/` | `large_motion_recall_strict` | Strict whole-path recall inside hotspots where a constant trajectory cannot pass. This includes missed starts in the denominator. |
 | `capacity/` | `proposal_coverage_loose`, `all_query_recall_loose` | One-to-one coverage of true box centers before decoding and of whole paths after decoding, both inside hotspots. |
+| `capacity/` | `all_query_recall_strict` | D–F only. Strict whole-path recall inside hotspots before filtering. |
 | `train/` | `loss`, `skipped_updates`, `spectra_per_second`, `peak_reserved_gib` | Training loss, skipped optimizer steps, throughput and peak reserved GPU memory in GiB. |
 
 We match globally before selecting the hotspot subset. Strict and loose allow 1.5 and 3 reference pixels per axis at every time, respectively. Their native (x, y) tolerances are (1.5, 3) and (3, 6). A path requires motion at the strict gate when its native x range exceeds 3 or its native y range exceeds 6.

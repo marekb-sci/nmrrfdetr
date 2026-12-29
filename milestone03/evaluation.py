@@ -1,6 +1,7 @@
 """Frozen validation, proposal diagnostics and equal-exposure held-out comparisons."""
 
 from collections import defaultdict
+from zlib import crc32
 
 import numpy as np
 import torch
@@ -22,6 +23,7 @@ from milestone03.metrics import (
     SCORE,
     TOLERANCES,
     calibrated_report,
+    path_metrics,
     start_errors,
     summarize_motion,
     validation_report,
@@ -30,22 +32,27 @@ from milestone03.training import target_for
 
 
 def prediction(model, config, sample):
+    if "random_content_seed" in config:
+        # One reproducible permutation per spectrum, independent of visit order.
+        model.content_assignment.eval_seed = (
+            config["random_content_seed"] + 1 + crc32(np.ascontiguousarray(sample[0]))
+        )
     output, record = predict(model, config, sample)
-    if config["slots_per_token"] == 4:
+    if hasattr(model.transformer, "token_ids"):
         record.metadata["token"] = model.transformer.token_ids[0].cpu().numpy()
         record.metadata["slot"] = model.transformer.slot_ids[0].cpu().numpy()
     return output, record
 
 
-def slot_report(records):
-    """Trace one-to-one loose matches back to the four slots on each source token."""
-    selected = np.zeros(4, dtype=int)
+def slot_report(records, num_slots=4):
+    """Trace one-to-one loose matches back to the slots on each source token."""
+    selected = np.zeros(num_slots, dtype=int)
     for r in records:
-        selected += np.bincount(r.metadata["slot"], minlength=4)
+        selected += np.bincount(r.metadata["slot"], minlength=num_slots)
     result = {"selected_per_slot": selected.tolist()}
     for stage in ("proposals", "all_paths", "scored_paths"):
-        hits = np.zeros(4, dtype=int)
-        histogram = np.zeros(5, dtype=int)
+        hits = np.zeros(num_slots, dtype=int)
+        histogram = np.zeros(num_slots + 1, dtype=int)
         duplicates = sibling_duplicates = 0
         for r in records:
             tokens, slots = r.metadata["token"], r.metadata["slot"]
@@ -59,11 +66,11 @@ def slot_report(records):
                 pred, tokens, slots = pred[keep], tokens[keep], slots[keep]
             cost, valid = pairwise_cost(pred, truth, RELAXED_XY)
             queries, targets = assign(cost, valid)
-            hits += np.bincount(slots[queries], minlength=4)
+            hits += np.bincount(slots[queries], minlength=num_slots)
             # One matched query per distinct target. Include selected source tokens
             # whose candidates were all filtered out or missed.
             counts = np.bincount(tokens[queries], minlength=sources.max() + 1)
-            histogram += np.bincount(counts[sources], minlength=5)
+            histogram += np.bincount(counts[sources], minlength=num_slots + 1)
             # An unmatched candidate with a valid edge lost to another prediction.
             valid[queries] = False
             duplicates += int(valid.any(axis=1).sum())
@@ -73,11 +80,20 @@ def slot_report(records):
             )
         result[stage] = {
             "matched_per_slot": hits.tolist(),
-            "tokens_by_distinct_matches_0_to_4": histogram.tolist(),
+            f"tokens_by_distinct_matches_0_to_{num_slots}": histogram.tolist(),
             "duplicates": duplicates,
             "duplicates_from_same_token": sibling_duplicates,
         }
     return result
+
+
+def fixed_score_report(hotspots, uniform, config):
+    report = validation_report(hotspots, uniform)
+    if "random_content_seed" in config or config.get("shared_localization"):
+        report["all_query_recall_strict"] = path_metrics(hotspots, -np.inf, STRICT_XY)[
+            "inside_recall"
+        ]
+    return report
 
 
 @torch.inference_mode()
@@ -93,7 +109,7 @@ def validate(model, criterion, config, samples):
         losses.append(loss.item())
     if not np.isfinite(losses).all():
         raise FloatingPointError("Nonfinite validation loss")
-    report = validation_report(records["hotspots"], records["uniform"])
+    report = fixed_score_report(records["hotspots"], records["uniform"], config)
     report["loss"] = float(np.mean(losses))
     if config["slots_per_token"] == 4:
         report["slots"] = slot_report(records["hotspots"])
@@ -159,7 +175,9 @@ def final_report(model, config, benchmark, output):
     }
     for split in ("test", "shifted"):
         records = dense[split]
-        report = validation_report(records, splits[split]["uniform", MAX_PEAKS])
+        report = fixed_score_report(
+            records, splits[split]["uniform", MAX_PEAKS], config
+        )
         errors, moving, inside = start_errors(records)
         occupancy = np.concatenate([r.metadata["box_cell_occupancy"] for r in records])
         report["motion_alone"] = summarize_motion(

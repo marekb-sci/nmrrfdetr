@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M04 · One peak or two?</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #172d43; background: white; font: 16px/1.45 system-ui,sans-serif; font-variant-numeric: tabular-nums }
+main { max-width: 1160px; margin: auto; padding: 32px 28px 64px }
+header, .bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap }
+h1, h2, p { margin: 0 }
+h1 { font-size: clamp(1.7rem, 3.8vw, 2.5rem); letter-spacing: -.03em }
+h2 { font-size: 1.18rem; margin-bottom: .3rem }
+a { color: #006987; text-underline-offset: .25rem }
+small, .muted, aside { color: #49617a; font-size: .88rem }
+header small { font-weight: 720; letter-spacing: .12em }
+section { margin-top: 1.65rem; border-top: 1px solid #d5e0e8; padding-top: 1.15rem }
+.filters, .charts, .sliders { display: grid; gap: 1.5rem }
+.filters { margin: 1.25rem 0 .85rem; grid-template-columns: 1.5fr 1.15fr .85fr 1fr; gap: 1rem }
+label { display: block; color: #49617a; font-size: .9rem; font-weight: 600 }
+select, button { font: inherit; background: white; color: #172d43; border: 1px solid #b6c8d6; border-radius: 6px; padding: .5rem .65rem; cursor: pointer }
+select { width: 100%; margin-top: .3rem }
+select:disabled { background: #f1f5f8; cursor: default }
+button { font-size: .86rem; padding: .32rem .62rem }
+button[aria-pressed=true] { border-color: #006987; background: #006987; color: white }
+input { accent-color: #007398; height: 1.4rem; cursor: pointer; margin: 0; vertical-align: middle }
+output { color: #0c6380; font-weight: 700 }
+.score { background: #eff5f8; padding: 12px 14px; border-radius: 7px; margin-bottom: 1.2rem }
+.score label { min-width: 9.7rem }
+.score input { flex: 1; min-width: 7rem }
+.score div { display: flex; gap: .38rem }
+.table { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-size: .96rem }
+td, th { text-align: right; padding: .5rem .75rem; border-bottom: 1px solid #dee8ee; white-space: nowrap }
+th { color: #49617a; font-size: .86rem; font-weight: 550 }
+td:first-child, th:first-child { text-align: left; padding-left: 0 }
+th[colspan] { text-align: center; font-weight: 700; font-size: .97rem; color: #172d43 }
+td strong { font-size: 1.04rem }
+#counts td:nth-child(2), #counts td:nth-child(6), #counts th[colspan] { border-left: 1px solid #d5e0e8 }
+#counts td:nth-child(5) { color: #00635f; background: #edf8f6 }
+#counts td:nth-child(9) { color: #934621; background: #fff5ee }
+td small { margin-left: .5rem }
+aside { margin-top: .85rem }
+.charts, .sliders { grid-template-columns: repeat(2, minmax(0,1fr)); margin: 1.35rem 0 .4rem }
+svg { width: 100%; display: block; overflow: visible }
+svg text { fill: #49617a; font: 13px system-ui,sans-serif }
+.sliders { margin-top: .9rem; background: #eff5f8; border-radius: 7px; padding: 14px }
+.sliders output { float: right }
+.sliders input { width: 100%; display: block; margin-top: .45rem }
+footer { margin-top: 2rem; color: #49617a; font-size: .85rem }
+@media (max-width: 800px) {
+ main { padding: 18px 14px 36px }
+ .filters { grid-template-columns: 1fr 1fr }
+ .charts, .sliders { grid-template-columns: 1fr; gap: .75rem }
+ td, th { padding: .48rem .59rem }
+}
+@media print {
+ main { padding: 0 }
+ select { border: none; padding: 0 }
+ input, button { display: none }
+ section { break-inside: avoid }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><small>MILESTONE 04 &nbsp; / &nbsp; PEAK COUNTS</small><h1>One peak or two?</h1></div>
+ <div class="bar"><a href="examples.pdf">Eight examples ↗</a><a href="overlap/inspect.html">Inspect spectra ↗</a></div>
+</header>
+<p class="muted">All models use stride 4 and 256 decoder queries. I and K use 4 × 4 patches. J overlaps 8 × 8 patches. Only K uses one slot per token.</p>
+<div class="filters">
+ <label>Two true peaks
+  <select id="pairs">
+   <optgroup label="Planted pairs with a shared start">
+    <option value="early">Early split</option>
+    <option value="late" selected>Late split</option>
+    <option value="random">Ordinary motions</option>
+    <option value="timing">Same segment, two speeds</option>
+   </optgroup>
+   <optgroup label="Ordinary hotspot pairs by gap">
+    <option value="lt050">Under 0.5 linewidths</option>
+    <option value="lt025">Under 0.25 linewidths</option>
+    <option value="025_050">0.25 to 0.5 linewidths</option>
+    <option value="050_100">0.5 to 1 linewidth</option>
+    <option value="100_150">1 to 1.5 linewidths</option>
+   </optgroup>
+  </select>
+ </label>
+ <label>One true peak
+  <select id="singles">
+   <option value="summed">Bright stationary</option>
+   <option value="one_line">Bright moving</option>
+   <option value="isolated">Ordinary isolated</option>
+  </select>
+ </label>
+ <label>Motion family
+  <select id="family">
+   <option value="all">Both</option>
+   <option value="quadratic">Quadratic</option>
+   <option value="sine">Sine</option>
+  </select>
+ </label>
+ <label>Match criterion
+  <select id="view">
+   <option value="start_strict">Strict starts</option>
+   <option value="start_loose">Loose starts</option>
+   <option value="path_loose" selected>Loose paths</option>
+   <option value="path_strict">Strict paths</option>
+  </select>
+ </label>
+</div>
+<div class="bar score">
+ <label for="cutoff">Score ≥ <output id="value"></output></label>
+ <input type="range" min="0" step="1" id="cutoff">
+ <div><button data-score="0">All queries</button><button data-score="0.35">0.35</button><button data-score="0.5">0.50</button></div>
+</div>
+<div class="table">
+ <table id="counts" aria-label="Distribution of matches at the selected score">
+  <thead>
+   <tr><th></th><th colspan="4" id="pairHead"></th><th colspan="4" id="singleHead"></th></tr>
+   <tr><th>Model</th><th>Zero</th><th>One</th><th>Two</th><th>Both</th>
+    <th>Missed</th><th>Once</th><th>2 or more</th><th>With extras</th></tr>
+  </thead>
+  <tbody></tbody>
+ </table>
+</div>
+<aside id="context"></aside>
+<div class="charts">
+ <div><h2>Both peaks recovered</h2><svg id="both" viewBox="0 0 510 212" role="img" aria-label="Both peaks matched by score cutoff"></svg></div>
+ <div><h2>Singles with extra detections</h2><svg id="extra" viewBox="0 0 510 212" role="img" aria-label="Single sites with duplicates by score cutoff"></svg></div>
+</div>
+<p class="muted" id="criterion"></p>
+<section>
+ <h2>What if missing a peak costs more?</h2>
+ <p class="muted">Illustrative mix of the two groups above. Each missed target costs 1. Each extra output counts separately, even at the same site.</p>
+ <div class="sliders">
+  <label>Share of sites with two peaks <output id="mixValue"></output>
+   <input type="range" min="0" max="100" step="1" value="50" id="mix">
+  </label>
+  <label>Cost of an extra detection <output id="weightValue"></output>
+   <input type="range" min="0" max="100" step="1" value="50" id="weight">
+  </label>
+ </div>
+ <div class="table">
+  <table id="trade" aria-label="Cost per 100 selected sites">
+   <thead><tr><th>Per 100 sites</th><th>Missed peaks</th><th>Extra detections</th><th>Cost at selected score</th><th>Cost at 0.50</th></tr></thead>
+   <tbody></tbody>
+  </table>
+ </div>
+ <aside>Local extras are unassigned outputs that fit the designated site. A bad trajectory outside the chosen tolerance can cause a miss without a local extra. The whole-spectrum check below also counts false positives farther away.</aside>
+</section>
+<section>
+ <h2>Check on ordinary spectra</h2>
+ <p class="muted" id="calibration"></p>
+ <div class="table">
+  <table id="ordinary" aria-label="Performance across ordinary spectra, per spectrum">
+   <thead><tr><th>Per spectrum</th><th>Missed peaks</th><th>All extras</th><th>Cost at selected score</th><th>Calibrated cutoff</th><th>Cost there</th></tr></thead>
+   <tbody></tbody>
+  </table>
+ </div>
+</section>
+<footer>Final checkpoints · One training seed · <a href="sites.csv">Planted counts</a> · <a href="ordinary.csv">Ordinary counts</a> · <a href="paired.csv">Paired comparisons</a></footer>
+</main>
+<script>
+"use strict";
+const {steps,models,rows} = /*DATA*/;
+const el = id => document.getElementById(id);
+const colors = ["#006c91", "#bb4b19", "#6447aa"];
+const symbols = ["●", "▲", "◆"];
+const pct = n => (n*100).toFixed(1) + "%";
+const fixed = steps.indexOf(0.5);
+const control = el("cutoff");
+control.max = steps.length - 1;
+control.value = fixed;
+const series = (group, model, family=el("family").value) =>
+  rows[[group, family, el("view").value, model].join("/")];
+function row(i, cells) {
+ const label = '<strong style="color:'+colors[i]+'">'+symbols[i]+' '+models[i]+'</strong>';
+ return "<tr><td>"+[label, ...cells].join("</td><td>")+"</td></tr>";
+}
+function setRows(id, cells) {
+ el(id).querySelector("tbody").innerHTML = models.map((m,i)=>row(i,cells(m))).join("");
+}
+function graph(id, data, selected) {
+ const x = t => 48+445*t/steps.at(-1);
+ const max = Math.max(...data.flat());
+ const top = max>0.5 ? 100 : max>0.2 ? 50 : max>0.1 ? 20 : max>0.05 ? 10 : max>0.02 ? 5 : 2;
+ const y = r => 168-150*r*100/top;
+ let svg = "";
+ for (let j=0;j<=4;j++) {
+  const ratio=top*j/400, level=y(ratio);
+  svg += '<path stroke="#dce6eb" d="M48 '+level+'h445"/><text x="40" y="'+(level+4)+'" text-anchor="end">'+top*j/4+'%</text>';
+ }
+ for (let j=0;j<=9;j++) {
+  svg += '<text x="'+x(j/10)+'" y="188" text-anchor="middle">'+(j/10).toFixed(1)+'</text>';
+ }
+ svg+='<text x="270" y="209" text-anchor="middle">Score cutoff</text>';
+ svg+='<path stroke="#60788d" stroke-dasharray="4 4" d="M'+x(steps[selected])+' 10v161"/>';
+ data.forEach((values,i)=>{
+  const points=values.map((v,k)=>x(steps[k])+","+y(v)).join(" ");
+  svg+='<polyline stroke="'+colors[i]+'" stroke-width="2.3" stroke-linejoin="round" fill="none" points="'+points+'"/>';
+  values.forEach((v,k)=>{
+   const size=k===selected ? 5.5 : 2.7;
+   const shape=['<circle r="'+size+'"/>','<path d="M0 -6L6 5H-6Z"/>','<path d="M0 -6L6 0L0 6L-6 0Z"/>'][i];
+   svg+='<g transform="translate('+x(steps[k])+' '+y(v)+') scale('+(i===0?1:size/5)+')" stroke="white" stroke-width="0.7" fill="'+colors[i]+'"><title>'+models[i]+' at '+steps[k].toFixed(2)+' · '+pct(v)+'</title>'+shape+'</g>';
+  });
+ });
+ el(id).innerHTML=svg;
+}
+function update() {
+ const pair=el("pairs").value, single=el("singles").value;
+ const k=Number(control.value), mix=Number(el("mix").value)/100, weight=Number(el("weight").value)/100;
+ const score=steps[k].toFixed(2);
+ el("value").textContent=score;
+ control.setAttribute("aria-valuetext",score);
+ document.querySelectorAll("button[data-score]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.score)===steps[k]));
+ el("mixValue").textContent=Math.round(100*mix)+"%";
+ el("weightValue").textContent=weight.toFixed(2);
+ el("pairHead").textContent="Two true peaks  ·  "+series(pair,models[0])[k].sites+" pairs";
+ el("singleHead").textContent="One true peak  ·  "+series(single,models[0])[k].sites+" singles";
+ setRows("counts",m=>{
+  const a=series(pair,m)[k], b=series(single,m)[k];
+  return [a.zero,a.one,a.two,"<strong>"+pct(a.two/a.sites)+"</strong>",b.zero,b.one-b.duplicates,b.duplicates,"<strong>"+pct(b.duplicates/b.sites)+"</strong>"];
+ });
+ let description = "Ordinary pairs are mutual nearest neighbors inside hotspots. Gaps use linewidths. Isolated singles have no neighbor within 1.5 linewidths.";
+ if (["early","late","random","timing"].includes(pair)) {
+  description="Planted pairs share their start. Bright controls sum the two amplitudes. The motion family on singles describes the surrounding peaks.";
+  if(pair==="random") description+=" Two similar paths can both pass a loose check.";
+  if(pair!=="timing" && el("view").value.startsWith("path")) {
+   description+=" Among the pairs above, these counts also recover at least half the relative motion — "+models.map(m=>m+" "+series(pair,m)[k].motion).join(", ")+".";
+  }
+  if(pair==="timing") {
+   description+=" Both paths share their endpoints, so two straight lines can pass.";
+   if(el("view").value.startsWith("path")) description+=" Pairs also recovering both signed bends by at least half — "+models.map(m=>m+" "+series(pair,m)[k].bends).join(", ")+".";
+  }
+ }
+ el("context").textContent=description;
+ graph("both",models.map(m=>series(pair,m).map(r=>r.two/r.sites)),k);
+ graph("extra",models.map(m=>series(single,m).map(r=>r.duplicates/r.sites)),k);
+ const [windowName,tolerance]=el("view").value.split("_");
+ const when=windowName==="path"?"at all six times":"at the first time only";
+ const gate=tolerance==="loose"?"3 px along x and 6 along y":"1.5 px along x and 3 along y";
+ el("criterion").textContent="Each score cutoff rematches the whole spectrum one to one. Each match must stay within "+gate+" "+when+".";
+ function local(m,j) {
+  const a=series(pair,m)[j], b=series(single,m)[j];
+  const total=key=>100*(mix*a[key]/a.sites+(1-mix)*b[key]/b.sites);
+  const misses=total("misses"), extras=total("extras");
+  return [misses,extras,misses+weight*extras];
+ }
+ setRows("trade",m=>[...local(m,k),local(m,fixed)[2]].map(n=>n.toFixed(2)));
+ const cost=r=>(r.misses+weight*r.extras)/r.sites;
+ const n=series("spectrum",models[0])[k].sites;
+ el("calibration").textContent="All 200 targets on "+n+" held-out spectra. The calibrated cutoff minimizes cost for the selected match and extra penalty on 32 separate quadratic spectra. The illustrative mix above has no effect here.";
+ setRows("ordinary",m=>{
+  const calibration=series("calibration",m,"all");
+  let best=0;
+  calibration.forEach((r,j)=>{if(cost(r)<=cost(calibration[best])+1e-12) best=j;});
+  const data=series("spectrum",m), s=data[k];
+  return [s.misses/s.sites,s.extras/s.sites,cost(s),steps[best],cost(data[best])].map(v=>v.toFixed(2));
+ });
+}
+for (const option of document.querySelectorAll("#pairs option, #singles option")) {
+ option.disabled=!rows[option.value+"/all/path_loose/"+models[0]];
+}
+function setControls() {
+ const group=el("pairs").value;
+ const artificial=["early","late","random","timing"].includes(group);
+ el("singles").value=artificial?(group==="timing"?"one_line":"summed"):"isolated";
+ el("singles").disabled=!artificial;
+ el("singles").querySelector('[value="isolated"]').disabled=artificial;
+}
+el("pairs").addEventListener("input",setControls);
+document.querySelectorAll("input,select").forEach(field=>field.addEventListener("input",update));
+document.querySelectorAll("button[data-score]").forEach(b=>b.addEventListener("click",()=>{
+ control.value=steps.indexOf(Number(b.dataset.score));
+ update();
+}));
+setControls();
+update();
+</script>
+</body>
+</html>

@@ -1,6 +1,10 @@
 # 2D NMR spectra to peak trajectories
 
-For the current 512 px hotspot batch, start with the [Milestone 03 launch instructions](milestones/03_motion-and-training.md#run-the-batch) and [W&B guide](milestones/03_wandb.md).
+Start with the [Milestone 04 recap](milestones/04_results.md) and [six-model panels](../outputs/04_grid/batch.l1xAzR/recap/panels.pdf). **M04K is the baseline for new architectures.** It uses 4 × 4 patches at stride 4, one localization candidate per token and 256 decoder pairs. Keep M04I as the four-slot accuracy reference. The [single-slot comparison](milestones/04_single-slot.md), [frozen-model experiments](milestones/04_fine-grid-results.md) and [matched CNN budgets](milestones/04_matched-budgets.md) explain the choice.
+
+The [Milestone 04 close-pair examples and results](milestones/04_overlapped-pairs.md) show how individual trajectories behave in a crowded region. The [grid and GRU comparison](milestones/04_grid-and-emission.md) and [training guide](milestones/04_training.md) cover the model variants and checkpoints.
+
+For the earlier 512 px hotspot batch, see the [Milestone 03 launch instructions](milestones/03_motion-and-training.md#run-the-batch) and [W&B guide](milestones/03_wandb.md).
 
 For the next training from the completed `wide_long` checkpoint, start with the [Milestone 02 continuation handoff](milestones/02_wide-long-handoff.md). It covers the checkpoint, results, monitoring, W&B, and launch template.
 

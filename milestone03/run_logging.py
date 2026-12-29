@@ -1,4 +1,4 @@
-"""Short, shared W&B keys for the three Milestone 03 runs."""
+"""Short, shared W&B keys for the Milestone 03 runs."""
 
 from socket import gaierror
 
@@ -11,6 +11,25 @@ RUN_NAMES = {
     (4, 256): "M03B-parallel-4slots-q256",
     (1, 384): "M03C-more-queries-1slot-q384",
 }
+
+
+def run_name(config):
+    key = config["slots_per_token"], config["queries"]
+    if config.get("shared_projection") and not config.get("shared_localization"):
+        raise ValueError("M03F also shares localization")
+    if config.get("shared_localization"):
+        if key != (4, 256) or "random_content_seed" in config:
+            raise ValueError(
+                "M03E and M03F use M03B's four scores and 256 ranked queries"
+            )
+        if config.get("shared_projection"):
+            return "M03F-shared-projection-4scores-q256"
+        return "M03E-shared-location-4scores-q256"
+    if "random_content_seed" in config:
+        if key != (1, 256):
+            raise ValueError("M03D uses M03A's single slot and 256 queries")
+        return "M03D-random-content-1slot-q256"
+    return RUN_NAMES[key]
 
 
 def epoch_curves(report, validation_loss, training=None):
@@ -30,6 +49,9 @@ def epoch_curves(report, validation_loss, training=None):
         "capacity/proposal_coverage_loose": report["proposal_coverage"],
         "capacity/all_query_recall_loose": report["all_query_recall_loose"],
     }
+    if "all_query_recall_strict" in report:
+        curves["capacity/all_query_recall_strict"] = report["all_query_recall_strict"]
+        curves["val/strict_fp_per_spectrum"] = report["strict"]["fp_per_spectrum"]
     if training is not None:
         curves["train/loss"] = training["loss"]
         curves["train/skipped_updates"] = training["skipped_updates"]
@@ -53,7 +75,7 @@ def final_summary(report):
 
 def run_settings(config, *, preview=False):
     # Derive the label from the model. A temporary output path is never a run name.
-    name = RUN_NAMES[config["slots_per_token"], config["queries"]]
+    name = run_name(config)
     return {
         "project": PROJECT,
         "group": GROUP if not preview else "m03-preview",
@@ -72,14 +94,14 @@ def run_settings(config, *, preview=False):
     }
 
 
-def start_run(output, config, *, mode, preview=False):
+def start_run(output, config, *, mode, preview=False, settings_factory=run_settings):
     """Keep the same run name and metrics if the W&B server is unreachable."""
     import wandb
 
     def initialize(mode):
         metadata = config | {"wandb_mode": mode}
         return wandb.init(
-            **run_settings(metadata, preview=preview),
+            **settings_factory(metadata, preview=preview),
             dir=str(output.resolve()),
             mode=mode,
             settings=wandb.Settings(

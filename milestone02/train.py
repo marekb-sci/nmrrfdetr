@@ -452,6 +452,10 @@ def train_epochs(
             break
     best = torch.load(output / "best.pt", map_location="cpu", weights_only=True)
     model.load_state_dict(best["model"])
+    # Both M02 training entry points evaluate the selected checkpoint.
+    from milestone04.panels import finish_run
+
+    finish_run(model, config, output, output / "best.pt", best["epoch"])
     return history, best["epoch"]
 
 

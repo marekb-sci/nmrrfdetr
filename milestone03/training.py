@@ -73,12 +73,14 @@ def update(model, criterion, config, optimizer, scaler, images, paths):
     return total_loss.item(), scaler.get_scale() >= scale
 
 
-def train_epoch(model, criterion, config, optimizer, scaler, epoch):
+def train_epoch(
+    model, criterion, config, optimizer, scaler, epoch, *, dataset_class=HotspotScenes
+):
     model.train()
     criterion.train()
     cuda = config["device"] == "cuda"
     loader = DataLoader(
-        HotspotScenes(config, epoch),
+        dataset_class(config, epoch),
         batch_size=config["batch_size"],
         collate_fn=collate,
         num_workers=config["workers"],
@@ -94,7 +96,7 @@ def train_epoch(model, criterion, config, optimizer, scaler, epoch):
         )
         losses.append(loss)
         updates += updated
-        if updated and not gradients and config["slots_per_token"] == 4:
+        if updated and not gradients and hasattr(model.transformer, "slots"):
             base = model.transformer.base
             for name, layers in (
                 ("projection", base.enc_output),
@@ -119,11 +121,11 @@ def train_epoch(model, criterion, config, optimizer, scaler, epoch):
     return stats
 
 
-def measure_memory(config, initial_weights, batch):
+def measure_memory(config, initial_weights, batch, *, builder=build_detector):
     """Discard this model after observing two complete updates with optimizer state."""
     torch.manual_seed(config["model_seed"])
     torch.cuda.reset_peak_memory_stats()
-    model, criterion, _ = build_detector(config, initial_weights)
+    model, criterion, _ = builder(config, initial_weights)
     model.train()
     criterion.train()
     optimizer, scaler = make_optimizer(model, config)
@@ -132,6 +134,11 @@ def measure_memory(config, initial_weights, batch):
         _, updated = update(model, criterion, config, optimizer, scaler, *batch)
         updates += updated
         if updates == 2:
+            if config.get("stride_px") == 4:
+                # Check the FP32 evaluation pass with optimizer state still live.
+                model.eval()
+                with torch.inference_mode():
+                    model(prepare_images(batch[0][:1], CROP_SIZE, config["device"]))
             torch.cuda.synchronize()
             return torch.cuda.max_memory_reserved() / 1024**2
     raise FloatingPointError(
@@ -139,7 +146,11 @@ def measure_memory(config, initial_weights, batch):
     )
 
 
-def probe_batch(config, variants, initial_weights):
+class NoBatchFits(RuntimeError):
+    """All candidate microbatches exceeded the current free-memory limit."""
+
+
+def probe_batch(config, variants, initial_weights, *, builder=build_detector):
     """Try divisors of the effective batch until every model fits the same size."""
     effective = config["batch_size"]
     scenes = HotspotScenes(config, epoch=0, probe=True)
@@ -148,7 +159,8 @@ def probe_batch(config, variants, initial_weights):
     free, _ = torch.cuda.mem_get_info()
     limit = min(config["gpu_memory_target_gib"] * 1024 - 256, free / 1024**2 - 1024)
     trials = []
-    for size in range(effective, 0, -1):
+    largest = min(effective, config.get("max_microbatch_size", effective))
+    for size in range(largest, 0, -1):
         if effective % size:
             continue
         for name, variant in variants.items():
@@ -156,7 +168,7 @@ def probe_batch(config, variants, initial_weights):
             gc.collect()
             torch.cuda.empty_cache()
             try:
-                peak = measure_memory(trial, initial_weights, batch)
+                peak = measure_memory(trial, initial_weights, batch, builder=builder)
             except torch.cuda.OutOfMemoryError:
                 peak = None
             fits = peak is not None and peak <= limit
@@ -180,4 +192,4 @@ def probe_batch(config, variants, initial_weights):
                 "peak_count": MAX_PEAKS,
                 "trials": trials,
             }
-    raise RuntimeError(f"No shared microbatch fits the {limit:.0f} MiB memory limit")
+    raise NoBatchFits(f"No shared microbatch fits the {limit:.0f} MiB memory limit")

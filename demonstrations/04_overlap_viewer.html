@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M04 · Two peaks in one hotspot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#163044;background:#f4f6f7;font:15px/1.48 system-ui,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 32px 32px}
+h1{font-size:clamp(23px,3vw,34px);line-height:1.2;letter-spacing:-.7px;margin:3px 0 7px}
+h2{font-size:18px;margin:0}
+p{margin:5px 0;color:#425c6c}
+small,.top{font-size:12px;font-weight:650;letter-spacing:.08em;color:#356576;text-transform:uppercase}
+.controls,.bar,.title,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.controls{margin:20px 0 12px;align-items:end}
+label{display:grid;font-size:13px;font-weight:600;gap:4px}
+select,button{font:inherit;font-weight:500;cursor:pointer;background:white;color:#1c3c4e;border:1px solid #bbccd2;border-radius:6px;padding:8px 10px}
+button{font-size:14px;padding:7px 12px}
+button:hover{background:#e2eef2}
+:focus-visible{outline:2px solid #047b86}
+#number{min-width:76px}
+#stage{min-width:194px}
+.bar{margin:12px 0;justify-content:space-between}
+input[type=range]{accent-color:#076d7d;width:min(23vw,255px)}
+.inline{display:flex;align-items:center;gap:7px}
+#stamp{font-size:15px;min-width:44px;font-variant-numeric:tabular-nums}
+#info{font-size:14px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:16px}
+article{border-radius:8px;background:white;border:1px solid #dfe6e9;padding:14px}
+.title{justify-content:space-between;gap:3px;align-items:baseline;margin-bottom:8px}
+.hit{font-weight:650;color:#046953}
+canvas{display:block;width:100%;height:auto}
+.q{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.9}
+.queries{min-height:48px;margin-top:8px}
+.legend{font-size:13px;font-weight:600;gap:16px}
+.key{display:inline-block;width:25px;border-top:3px solid;margin:0 6px 3px 0}
+#notes{max-width:1050px;margin-top:15px;font-size:13px}
+.panel-grid{display:grid;align-items:center;gap:14px 18px;min-width:940px}
+#related{overflow-x:auto;background:white;border:1px solid #dfe6e9;border-radius:8px;padding:14px}
+#related h3{margin:0 0 3px;font-size:15px}
+#related .row{padding:10px 0;border-top:1px solid #dfe6e9}
+#related button{width:100%;display:flex;align-items:center;gap:12px;font-size:13px;text-align:left;padding:6px}
+#related button canvas{width:88px;flex-shrink:0}
+#related .title{margin-bottom:0;font-size:13px}
+#related .title span+span{color:#546c7c;font-size:12px}
+#series{max-width:min(63vw,500px)}
+a{color:#006679;text-underline-offset:3px}
+#warning{font-weight:600;color:#805122}
+@media(min-width:660px) and (max-width:1210px){#cards:has(article:nth-child(4)){grid-template-columns:repeat(2,1fr)}}
+@media(max-width:800px){main{padding:16px}.controls{gap:9px}#cards{gap:10px}}
+</style>
+<main>
+<div class="top">Milestone 04 &nbsp; / &nbsp; Pair recovery</div>
+<h1>Can the model follow both peaks?</h1>
+<p>Inspect the same signal across detectors. Move the time slider to see where their predictions diverge.</p>
+<div class="controls">
+<label>Motion or control<select id="kind"></select></label>
+<label>Scene<select id="number"></select></label>
+<div class="inline"><button id="prev" title="Previous scene">←</button><button id="next" title="Next scene">→</button></div>
+<label>Queries<select id="cut"><option value="fixed">Score ≥ 0.5</option><option value="all">All 256</option></select></label>
+<label>Match tolerance<select id="gate"><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
+<label>Show predictions<select id="stage"><option value="panel">Full then start matches</option><option value="start">Matched at the start</option><option value="path">Matched full paths</option><option value="near">Nearest starts</option></select></label>
+<button id="different">Next B/C difference</button>
+<label>Models<select id="models"></select></label>
+<a href="#compare">Compare examples ↓</a>
+</div>
+<p id="info"></p>
+<div class="bar">
+<div class="legend"><span><i class="key" style="border-top:2px dashed #153142"></i>True paths</span><span style="color:#006d99"><i class="key"></i>Prediction 1</span><span style="color:#b94a16"><i class="key"></i>Prediction 2</span></div>
+<label class="inline"><input id="patches" type="checkbox"> Source patches</label>
+<label class="inline">Time <input id="time" type="range" min="0" max="5" step="1" value="5"><span id="stamp"></span></label>
+<label class="inline">Plot<select id="axis"><option value="along">Along split</option><option value="across">Across split</option><option value="0">x</option><option value="1">y</option></select></label>
+</div>
+<div id="cards"></div>
+<div id="notes">
+<p id="warning"></p>
+<p>The count above each spectrum uses one-to-one matching of complete paths across the entire scene. Strict tolerances are 1.5 pixels in x and 3 in y at each of six times. Loose doubles them. The 24 × 48 pixel view uses the reference aspect ratio. Each image has its own intensity scale.</p>
+<p>By default the plots show all full matches, then any remaining start matches up to two curves. Start matching uses the strict first-point gate and follows those queries through time. Nearest starts shows up to two guesses within six reference pixels per axis. The traces can differ from the full-path matches. Query rank, slot, row and column start at zero. Rectangles show the input patch of each selected token where recorded.</p>
+<p>Along split projects onto the difference of the true displacements, or the common direction for two speeds. Across split shows the perpendicular component. Both use reference pixels relative to the midpoint of the starts. The x and y plots use native pixels.</p>
+</div>
+<div class="bar" id="compare">
+<h2>Compare examples</h2>
+<label class="inline">Show<select id="series">
+<option value="same">Same background, different motions</option>
+<option value="more">Same motion, more backgrounds</option>
+<option value="different">Different model counts</option>
+<option value="success">All models recover both</option>
+<option value="miss">All models miss both</option>
+<optgroup id="pages" label="Examples from the PDF"></optgroup>
+</select></label>
+<a href="#kind">Back to controls ↑</a>
+</div>
+<p id="filters"></p>
+<div id="related"></div>
+</main>
+<script>
+"use strict";
+const data = /*DATA*/;
+const $ = id => document.getElementById(id);
+const titles = {
+  M03A:"One slot",M03B:"Four slots",M04A:"GRU",M04B:"Overlap",M04C:"Small patches",M04D:"Large encoder",
+  M04G:"Ordinary",M04H:"Enriched",M04I:"4 × 4 · 4 slots",M04J:"8 × 8 · 4 slots",M04K:"4 × 4 · 1 slot"
+};
+const trio=["M04I","M04J","M04K"];
+const labels = {
+  late:"Shared start · late split", early:"Shared start · early split", random:"Shared start · usual motions",
+  reverse:"Same segment · opposite directions", timing:"Same segment · different speeds",
+  original:"M01 motion in a hotspot", fixtures:"Original M01 examples",
+  summed:"One peak · stationary", one_line:"One peak · constant speed",
+  middle:"Late split · 1.5 linewidths", wide:"Late split · 3 linewidths",
+  early_wide:"Early split · 3 linewidths",random_wide:"Usual motions · 3 linewidths",
+  reverse_wide:"Opposite directions · separated",timing_wide:"Different speeds · separated",
+  original_wide:"M01 motion · separated"
+};
+const times=[0,0.0625,0.25,0.5,0.75,1];
+const ink="#153142", colors=["#006d99","#b94a16"];
+const models=()=>$("models").value.split(",");
+const scenes=()=>data.scenes[$("kind").value];
+const key=()=>$("gate").value+"_"+$("cut").value;
+const siteKey=()=>$("stage").value==="start"?"start_"+$("cut").value:key();
+function makeCanvas(parent,height) {
+  const view=document.createElement("canvas");
+  view.width=720;view.height=2*height;
+  parent.appendChild(view);
+  const c=view.getContext("2d");c.scale(2,2);
+  return c;
+}
+function backdrop(scene) {
+  const w=scene.width, bytes=atob(scene.image);
+  const base=document.createElement("canvas");
+  base.width=w;base.height=2*w;
+  const c=base.getContext("2d"), image=c.createImageData(w,2*w);
+  for(let i=0;i<bytes.length;i++){
+    const code=bytes.charCodeAt(i), value=(code>127?code-256:code)/127;
+    const target=value>0?[202,113,102]:[92,146,194];
+    const v=Math.sqrt(Math.abs(value));
+    for(let k=0;k<3;k++)image.data[4*i+k]=247*(1-v)+v*target[k];
+    image.data[4*i+3]=255;
+  }
+  c.putImageData(image,0,0);
+  return base;
+}
+function path(c,points,color,isTruth,step) {
+  c.beginPath();c.setLineDash(isTruth?[5,4]:[]);
+  points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+  c.strokeStyle=color;c.lineWidth=isTruth?1.8:2.4;c.stroke();c.setLineDash([]);
+  const [x,y]=points[step];c.beginPath();
+  c.arc(x,y,isTruth?6:3.8,0,Math.PI*2);
+  if(!isTruth){c.fillStyle=color;c.fill();c.strokeStyle="white";c.lineWidth=1}
+  c.stroke();
+}
+function transform(scene,axis){
+  if(axis==="0" || axis==="1")return p=>p[Number(axis)];
+  const [[x,y],[a,b]]=scene.axis;
+  if(axis==="across")return p=>-(p[0]-x)*b+(p[1]-y)*a/2;
+  return p=>(p[0]-x)*a+(p[1]-y)*b/2;
+}
+function selection(model,along){
+  const stage=$("stage").value,cut=$("cut").value;
+  const full=model.pick[key()], starts=model.pick["start_"+cut];
+  const extras=model.pick["extra_"+siteKey()];
+  let ids=stage==="panel"?[...new Set([...full,...starts])].slice(0,2):
+    stage==="path"?[...full]:[...model.pick[stage+"_"+cut]];
+  if(extras && (stage==="panel" || stage==="start")){
+    ids=[...(stage==="panel"?full:starts),...extras.slice(0,1)];
+  }
+  const end=q=>along(model.queries[q][3][5]);
+  ids.sort((a,b)=>end(a)-end(b));
+  return {model,ids,tracks:ids.map(q=>model.queries[q][3]),matched:full.length,extras:extras?.length};
+}
+function view(scene){
+  const along=transform(scene,"along"),project=transform(scene,$("axis").value);
+  const items=models().map(name=>({name,...selection(scene[name],along)}));
+  const all=[...scene.truth,...items.flatMap(t=>t.tracks)].flat().map(project);
+  const min=Math.floor(Math.min(...all)-0.25),max=Math.ceil(Math.max(...all)+0.25);
+  return {scene,items,project,min,max};
+}
+function graph(c,frame,item,step){
+  const {scene,project,min,max}=frame,truth=scene.truth;
+  const X=i=>39+307*times[i], Y=v=>126-87*(v-min)/(max-min);
+  c.fillStyle="#405c6b";c.font="12px system-ui";
+  const label={along:"Along split (ref. px)",across:"Across split (ref. px)",0:"x position (native px)",1:"y position (native px)"};
+  c.fillText(label[$("axis").value],4,19);
+  c.textAlign="right";
+  for(const v of [min,(min+max)/2,max]){
+    c.fillText(v,34,Y(v)+4);c.strokeStyle="#dde6ea";
+    c.beginPath();c.moveTo(39,Y(v));c.lineTo(346,Y(v));c.stroke();
+  }
+  c.beginPath();c.moveTo(X(step),34);c.lineTo(X(step),132);c.strokeStyle="#93a7ae";c.stroke();
+  c.textAlign="center";for(const i of [0,2,3,4,5])c.fillText(times[i],X(i),146);
+  [...truth,...item.tracks].forEach((t,i)=>{
+    const points=t.map((p,j)=>[X(j),Y(project(p))]),color=i<truth.length?ink:colors[i-truth.length];
+    path(c,points,color,i<truth.length,step);
+    if(i>=truth.length)for(const [x,y] of points){
+      c.beginPath();c.arc(x,y,2.4,0,Math.PI*2);c.fillStyle=color;c.fill();
+    }
+  });
+}
+function position(scene){
+  const [left,top]=scene.origin;
+  return ([x,y])=>[(x-left+0.5)*360/scene.width,(y-top+0.5)*180/scene.width];
+}
+function add(parent,tag,text="",style=""){
+  const child=document.createElement(tag);child.textContent=text;child.className=style;
+  parent.appendChild(child);return child;
+}
+function tokenInfo(name,token){
+  const stride=trio.includes(name)?4:["M04B","M04C","M04G","M04H"].includes(name)?8:16;
+  const patch=name==="M04J"?8:name==="M04B"?16:stride;
+  const row=Math.floor(token/(512/stride)),col=token%(512/stride);
+  return {stride,patch,row,col};
+}
+function sources({model,ids,name}){
+  if(!ids.length)return "No query selected";
+  if(ids.length===1)return "One query";
+  const [a,b]=ids.map(q=>model.queries[q]);
+  if(a[1]<0)return "Two queries";
+  const first=tokenInfo(name,a[1]),second=tokenInfo(name,b[1]);
+  const d=Math.max(Math.abs(first.row-second.row),Math.abs(first.col-second.col));
+  const origin=d===0?"Same token":d===1?"Adjacent":d+" cells apart";
+  return origin+" · slots "+a[2]+", "+b[2];
+}
+function panelRows(scene,kind){
+  const series=$("series").value;
+  if(series.startsWith("page-"))return pages.get(series);
+  if(series==="same"){
+    const order=["early","late","middle","wide","random","reverse","timing","original","summed","one_line",
+                 "early_wide","random_wide","reverse_wide","timing_wide","original_wide"];
+    if(kind==="fixtures")return scenes().map(s=>[kind,s]);
+    return order.map(k=>[k,data.scenes[k]?.find(s=>s.id===scene.id)]).filter(row=>row[1]);
+  }
+  const i=$("number").selectedIndex;
+  return scenes().slice(i).concat(scenes().slice(0,i)).filter(s=>{
+    if(series==="121" || series==="212"){
+      const visible=trio.map(m=>{
+        const p=s[m].pick;
+        return Math.min(2,new Set([...p.strict_fixed,...p.start_fixed]).size);
+      });
+      return s.truth.length===2 && visible.join("")===series;
+    }
+    if(series==="single-extra")return s.truth.length===1 && models().some(m=>s[m].pick["extra_"+siteKey()].length>0);
+    if(series==="single-miss")return s.truth.length===1 && models().some(m=>s[m].pick[siteKey()].length===0);
+    const counts=models().map(m=>s[m].pick[key()].length);
+    if(series==="different")return new Set(counts).size>1;
+    if(series==="success")return s.truth.length===2 && counts.every(n=>n===2);
+    if(series==="miss")return s.truth.length===2 && counts.every(n=>n===0);
+    return true;
+  }).map(s=>[kind,s]);
+}
+function drawPanel(scene,kind,step){
+  const table=$("related");table.replaceChildren();
+  const matches=panelRows(scene,kind),rows=$("series").value==="same"?matches:matches.slice(0,10);
+  const summary=rows.length+" of "+matches.length+" scenes · "+$("gate").value+" · "+$("cut").selectedOptions[0].textContent;
+  $("filters").textContent=summary+". Select an input to inspect it above.";
+  const grid=()=>{
+    const row=add(table,"div","","panel-grid");
+    row.style.gridTemplateColumns="minmax(195px,0.84fr) repeat("+models().length+",minmax(215px,1fr))";
+    return row;
+  };
+  const labelsRow=grid();add(labelsRow,"h3","Input and true paths");
+  for(const name of models())add(labelsRow,"h3",name+" · "+titles[name]);
+  for(const [k,s] of rows){
+    const row=grid();row.className+=" row";
+    const button=add(row,"button"),c=makeCanvas(button,360);
+    c.drawImage(backdrop(s),0,0,360,360);
+    s.truth.forEach(t=>path(c,t.map(position(s)),ink,true,step));
+    add(button,"span",k==="fixtures"?s.family.replaceAll("_"," "):"#"+s.id+" · "+labels[k]);
+    button.onclick=()=>{
+      $("kind").value=k;changeCase(s.id);
+      $("kind").focus();
+    };
+    const frame=view(s);
+    for(const item of frame.items){
+      const cell=add(row,"div"),title=add(cell,"div","","title");
+      add(title,"span",item.matched+"/"+s.truth.length+" "+$("gate").value,item.matched===s.truth.length?"hit":"");
+      add(title,"span",sources(item));
+      graph(makeCanvas(cell,154),frame,item,step);
+    }
+  }
+  if(!matches.length)add(table,"p","No scenes meet this filter. Try another motion or tolerance.");
+}
+function draw(){
+  const scene=scenes()[$("number").selectedIndex],step=Number($("time").value),kind=$("kind").value;
+  $("different").hidden=!["M04B","M04C"].every(name=>models().includes(name));
+  $("stamp").textContent=times[step];$("cards").replaceChildren();
+  const family=scene.family.replaceAll("_"," ");
+  $("info").textContent=kind==="fixtures"?family+" · two isolated peaks":family+" · "+(scene.truth.length+198)+" peaks · background "+scene.id;
+  $("warning").textContent=kind==="timing"?"Both targets traverse the same segment at different speeds. Two copies of the mean trajectory can pass the strict gate.":
+    scene.truth.length===1?(data.counts?"One bright peak. The default view shows its full match and the highest scoring unassigned extra, if present. The start view applies the same rule at the first time.":"One true peak has the summed amplitude. Start matching allows a second prediction here to diagnose false splitting."):"";
+  const bg=backdrop(scene),w=scene.width;
+  const locate=position(scene),frame=view(scene);
+  for(const {name,model,matched,ids,tracks,extras} of frame.items){
+    const total=scene.truth.length;
+    const card=document.createElement("article");
+    $("cards").appendChild(card);
+    const title=document.createElement("div");title.className="title";
+    const text=document.createElement("h2");text.textContent=name+" · "+titles[name];title.appendChild(text);
+    const count=document.createElement("span");count.textContent=matched+"/"+total+" matched";
+    if(extras!==undefined)count.textContent+=" · "+extras+" extra"+(extras===1?"":"s")+($("stage").value==="start"?" at start":"");
+    if(matched===total)count.className="hit";title.appendChild(count);card.appendChild(title);
+    const c=makeCanvas(card,360);c.drawImage(bg,0,0,360,360);
+    const desc=document.createElement("div");desc.className="queries";card.appendChild(desc);
+    if(!ids.length)desc.textContent="No predictions selected in this view";
+    ids.forEach((q,i)=>{
+      const [score,token,slot]=model.queries[q];
+      const {stride,patch,row,col}=tokenInfo(name,token);
+      const note=document.createElement("div");note.className="q";note.style.color=colors[i];
+      note.textContent="Rank "+q+"  ·  "+score.toFixed(4)+"  ·  slot "+slot+(token<0?"":"  ·  token ("+row+", "+col+")");
+      if(model.pick["extra_"+siteKey()]?.includes(q))note.textContent+=" · extra";
+      desc.appendChild(note);
+      if($("patches").checked && token>=0){
+        const edge=(stride-patch)/2-0.5;
+        const [x,y]=locate([col*stride+edge,row*stride+edge]);
+        c.strokeStyle=colors[i];c.lineWidth=1.6;c.strokeRect(x,y,patch*360/w,patch*180/w);
+      }
+    });
+    scene.truth.forEach(t=>path(c,t.map(locate),ink,true,step));
+    tracks.forEach((t,i)=>path(c,t.map(locate),colors[i],false,step));
+    graph(makeCanvas(card,154),frame,{tracks},step);
+  }
+  drawPanel(scene,kind,step);
+}
+function changeCase(target){
+  const old=target ?? ($("number").value || "10");
+  $("number").replaceChildren(...scenes().map(s=>new Option(s.id,s.id)));
+  if(scenes().some(s=>s.id==old))$("number").value=old;
+  draw();
+}
+function move(step){
+  const n=scenes().length;
+  $("number").selectedIndex=($("number").selectedIndex+n+step)%n;
+  draw();
+}
+for(const [id,title] of Object.entries(labels))if(data.scenes[id])$("kind").add(new Option(title,id));
+if(data.counts){
+  $("cut").add(new Option("Score ≥ 0.35","recall"),1);
+  $("series").add(new Option("Single peak · any model adds an extra","single-extra"),1);
+  $("series").add(new Option("Single peak · any model misses it","single-miss"),2);
+}
+if(trio.every(name=>data.models.includes(name))){
+  $("series").add(new Option("J alone draws two at 0.50","121"),1);
+  $("series").add(new Option("I and K alone draw two at 0.50","212"),2);
+}
+// A replay of a subset of the conditions may have only some complete pages.
+const pages=new Map();
+data.pages.forEach(({title,rows},i)=>{
+  const examples=rows.map(([k,id])=>[k,data.scenes[k]?.find(s=>s.id===id)]);
+  if(examples.every(([,s])=>s)){
+    const key="page-"+(i+1);
+    pages.set(key,examples);
+    $("pages").appendChild(new Option("Page "+(i+1)+" · "+title,key));
+  }
+});
+const primary=data.models.filter(m=>m.startsWith("M04")).sort();
+const groups=[primary.length?primary:data.models];
+if(primary.length===4)groups.push(["M04A","M04B","M04C"],["M03B","M04A","M04D"]);
+groups.push(["M03A","M03B","M04A"],["M03B","M04B","M04C"]);
+for(const group of groups){
+  if(group.length && group.every(m=>data.models.includes(m)))$("models").add(new Option(group.join(" · "),group.join(",")));
+}
+$("kind").onchange=()=>changeCase();
+for(const id of ["number","stage","gate","cut","axis","patches","time","series","models"])$(id).oninput=draw;
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+$("different").onclick=()=>{
+  const values=scenes(),i=$("number").selectedIndex;
+  for(let k=1;k<=values.length;k++){
+    const s=values[(i+k)%values.length];
+    if(s.M04B.pick[key()].length!==s.M04C.pick[key()].length)return move(k);
+  }
+  $("warning").textContent="B and C have the same number of matches in every scene under this setting.";
+};
+changeCase();
+</script>
+</html>

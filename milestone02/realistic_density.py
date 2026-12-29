@@ -32,7 +32,8 @@ RELAXED_XY = (3.0, 6.0)
 COLORS = ("#a9602e", "#2c6e9b", "#23785c")
 
 
-def draw_scene(spectra, seed, split, index, count, layout):
+def draw_scene_parameters(spectra, seed, split, index, count, layout):
+    """Keep the original sampling order so the frozen ellipses can be recovered."""
     # Keep noise, motion and amplitudes paired across layouts at a given count.
     rng = rng_for(seed, split, index * len(COUNTS) + COUNTS.index(count))
     starts = rng.uniform(18, CROP_SIZE - 18, (count, 2))
@@ -55,8 +56,6 @@ def draw_scene(spectra, seed, split, index, count, layout):
         radius = np.sqrt(rng.random(n))
         offset = np.column_stack((np.cos(angle), np.sin(angle))) * radius[:, None]
         starts[:n] = centers[np.arange(n) % 2] + offset * radii
-    radius_squared = np.square((starts[:, None] - centers) / radii).sum(axis=-1)
-    in_region = radius_squared.min(axis=1) <= 1
     scene = Scene(
         spectra.hz(starts),
         displacement,
@@ -67,6 +66,19 @@ def draw_scene(spectra, seed, split, index, count, layout):
         noise_seed,
         "sine" if split == "shifted" else "quadratic",
     )
+    return scene, starts, centers, radii
+
+
+def in_hotspots(starts, centers, radii):
+    radius_squared = np.square((starts[:, None] - centers) / radii).sum(axis=-1)
+    return radius_squared.min(axis=1) <= 1
+
+
+def draw_scene(spectra, seed, split, index, count, layout):
+    scene, starts, centers, radii = draw_scene_parameters(
+        spectra, seed, split, index, count, layout
+    )
+    in_region = in_hotspots(starts, centers, radii)
     positions = scene.positions(np.linspace(0, 1, 17)) / spectra.linewidth
     distance = np.minimum.reduce([cdist(p, p) for p in positions.transpose(1, 0, 2)])
     np.fill_diagonal(distance, np.inf)

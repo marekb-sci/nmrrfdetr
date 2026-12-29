@@ -19,9 +19,9 @@ from milestone03.metrics import METRIC_ID
 from milestone03.model import build_detector
 from milestone03.run_logging import (
     GROUP,
-    RUN_NAMES,
     epoch_curves,
     final_summary,
+    run_name,
     run_settings,
     start_run,
 )
@@ -36,11 +36,10 @@ def read_config(path, smoke):
     config = yaml.safe_load(path.read_text())
     variants = config.pop("variants")
     for name, variant in variants.items():
-        key = variant["slots_per_token"], variant["queries"]
-        if RUN_NAMES[key].split("-")[0] != name:
-            raise ValueError(f"{name} disagrees with W&B name {RUN_NAMES[key]}")
-        if key[0] == 4 and len(variant["initial_offsets_px"]) != 4:
-            raise ValueError("M03B needs four initial offsets")
+        if run_name(variant).split("-")[0] != name:
+            raise ValueError(f"{name} disagrees with W&B name {run_name(variant)}")
+        if variant["slots_per_token"] == 4 and len(variant["initial_offsets_px"]) != 4:
+            raise ValueError(f"{name} needs four initial offsets")
     if config["resolution"] != CROP_SIZE:
         raise ValueError("The frozen benchmark uses 512 px spectra")
     if config["samples_per_epoch"] % config["batch_size"]:
@@ -165,12 +164,15 @@ def train(model, criterion, config, benchmark, output, run):
     write_json(output / "evaluation.json", result)
     if run is not None:
         run.summary.update(result["summary"])
+    from milestone04.panels import finish_run
+
+    finish_run(model, config, output, output / "last.pt", config["epochs"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("--variant", choices=("M03A", "M03B", "M03C"), default="M03A")
+    parser.add_argument("--variant", help="Run ID in the YAML (default: first variant)")
     parser.add_argument("--batch-dir", type=Path)
     parser.add_argument(
         "--smoke",
@@ -179,6 +181,9 @@ def main():
     )
     args = parser.parse_args()
     config, variants = read_config(args.config, args.smoke)
+    args.variant = args.variant or next(iter(variants))
+    if args.variant not in variants:
+        parser.error(f"Choose a variant from {list(variants)}")
     mode = os.getenv("WANDB_MODE", "online")
     if args.smoke and mode != "offline":
         mode = "disabled"
